@@ -1,0 +1,42 @@
+#!/bin/sh
+# Convert Ultralytics' YOLOv8s trained on Open Images V7 (AGPL-3.0) to ncnn's format, and
+# check that the result is the one in SHA256SUMS.
+#
+#   models/yolov8s-oiv7/convert DIRECTORY
+#
+# It needs podman and the internet: some minutes, and about 2 GB to download.
+set -eu
+
+out=${1:?where to put the files}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+
+# The original is only loaded in the container, as it can hold code, and only if it's the
+# right one.
+podman run --rm -i -v "$out:/out:z" -v "$here/requirements.txt:/requirements.txt:ro,z" \
+	docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 \
+	sh -eu <<'END'
+export DEBIAN_FRONTEND=noninteractive PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
+apt-get -qq update
+apt-get -qq install -y --no-install-recommends curl libgl1 libglib2.0-0 >/dev/null
+pip install -q --no-deps -r /requirements.txt
+cd /tmp
+curl --fail --silent --show-error --location --proto '=https' --remote-name \
+	https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8s-oiv7.pt
+echo "4663086e1b8edbc4202a9ec589b03195ed149ef8aa8beeb4b503e0e35ff1731a  yolov8s-oiv7.pt" |
+	sha256sum --check --quiet
+python - <<'PY'
+from ultralytics import YOLO
+
+model = YOLO("yolov8s-oiv7.pt")
+assert len(model.names) == 601 and model.names[164] == "Door"
+model.export(format="ncnn", imgsz=(384, 640), half=True)
+PY
+for part in param bin; do
+	cp "yolov8s-oiv7_ncnn_model/model.ncnn.$part" "/out/yolov8s-oiv7.ncnn.$part"
+done
+END
+
+cd "$out"
+sha256sum --check --strict "$here/SHA256SUMS"

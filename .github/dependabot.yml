@@ -1,0 +1,12 @@
+# Actions are pinned by commit SHA, with the version in a comment: Dependabot bumps both.
+# What converts a model isn't here: another version can make other files.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
