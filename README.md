@@ -9,6 +9,7 @@ it's done once, here, and everyone can download the result from the
 | --- | --- | --- | --- |
 | [`yolov8s-oiv7`](models/yolov8s-oiv7/NOTICE.md) | Finds 601 kinds of objects, doors among them (class 164), in pictures of 640x384. For [ncnn](https://github.com/Tencent/ncnn), in half precision. | [Ultralytics' YOLOv8s, trained on Open Images V7](https://github.com/ultralytics/assets/releases/tag/v8.4.0) | AGPL-3.0 |
 | [`depth-anything-v2-small`](models/depth-anything-v2-small/NOTICE.md) | Tells how near everything in a picture of 322x182 is: more is nearer, in no unit. For ncnn, in half precision. | [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) | Apache-2.0 |
+| [`efficientvit-b1-doors`](models/efficientvit-b1-doors/NOTICE.md) | Tells how likely each part of a picture of 512x288 is to be a door. For ncnn, in half precision. | [EfficientViT-B1, trained on ADE20K](https://huggingface.co/han-cai/efficientvit-seg) | Apache-2.0 |
 
 The models are not ours: they are converted copies, changed only in format and precision. Each
 one's `NOTICE.md` says where it comes from, under which licence, and what was changed. Their
