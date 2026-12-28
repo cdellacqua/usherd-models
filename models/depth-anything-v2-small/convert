@@ -1,0 +1,71 @@
+#!/bin/sh
+# Convert Depth Anything V2 Small (Apache-2.0) to ncnn's format, and check that the result is
+# the one in SHA256SUMS.
+#
+#   models/depth-anything-v2-small/convert DIRECTORY
+#
+# It needs podman and the internet: some minutes, and about 1 GB to download.
+set -eu
+
+out=${1:?where to put the files}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+
+podman run --rm -i -v "$out:/out:z" -v "$here/requirements.txt:/requirements.txt:ro,z" \
+	docker.io/library/python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 \
+	sh -eu <<'END'
+export PIP_ROOT_USER_ACTION=ignore PIP_DISABLE_PIP_VERSION_CHECK=1
+pip install -q --no-deps -r /requirements.txt
+mkdir /tmp/original
+cd /tmp
+python - <<'PY'
+import hashlib
+import urllib.request
+
+import torch
+from torch.jit._trace import trace
+
+FROM = (
+    "https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf/resolve/"
+    "5426e4f0f36572d16453bbda7a8389317b1bef99/"
+)
+for name, expected in {
+    "config.json": "c56698d3643dde1f83ea2212759e6b31a22b8f827246a36dd007ee8a22b3ff75",
+    "model.safetensors": "3152477ce0d8d6978d76b995120de97cb5b928701fd0f817769f59e249a16b70",
+}.items():
+    path, _ = urllib.request.urlretrieve(FROM + name, "original/" + name)
+    with open(path, "rb") as file:
+        assert hashlib.file_digest(file, "sha256").hexdigest() == expected, name
+
+# pnnx looks for it where older versions of torch had it.
+torch.jit.trace = trace
+
+import pnnx
+from transformers import AutoModelForDepthEstimation
+
+
+class Depth(torch.nn.Module):
+    """RGB from 0 to 1 in, how near each pixel is out."""
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+
+    def forward(self, picture):
+        return self.model((picture - self.mean) / self.std).predicted_depth
+
+
+model = AutoModelForDepthEstimation.from_pretrained("original", attn_implementation="eager")
+torch.manual_seed(0)
+pnnx.export(Depth(model).eval(), "depth.pt", torch.rand(1, 3, 182, 322), fp16=True)
+PY
+for part in param bin; do
+	cp "depth.ncnn.$part" "/out/depth-anything-v2-small.ncnn.$part"
+done
+END
+
+cd "$out"
+sha256sum --check --strict "$here/SHA256SUMS"
